@@ -6,6 +6,8 @@ namespace NexusV2.Nucleo;
 // Progreso del jugador; la persistencia se realiza en dbo.Partida.
 public class Partida
 {
+    private const int NivelMaximo = 1000;
+    private const int MaximoContadorGuardado = 1_000_000_000;
     private Guid? idPersistencia;
     private static string ultimoErrorMostrado;
 
@@ -44,19 +46,21 @@ public class Partida
 
     public bool GanarXP(int cantidad)
     {
-        XP += cantidad;
+        if (cantidad <= 0 || Nivel >= NivelMaximo) return false;
+        long experienciaAcumulada = (long)XP + cantidad;
         bool subio = false;
-        while (XP >= XPNecesaria)
+        while (Nivel < NivelMaximo && experienciaAcumulada >= XPNecesaria)
         {
-            XP -= XPNecesaria;
+            experienciaAcumulada -= XPNecesaria;
             Nivel++;
             subio = true;
         }
+        XP = Nivel == NivelMaximo ? 0 : (int)experienciaAcumulada;
         return subio;
     }
 
     // El identificador se conserva para actualizar la misma fila en guardados siguientes.
-    public void Guardar()
+    public bool Guardar()
     {
         try
         {
@@ -64,10 +68,12 @@ public class Partida
             string estadoJson = JsonSerializer.Serialize(CrearEstadoJson());
             idPersistencia = RepositorioPartidasSql.Instancia.Guardar(Nombre, estadoJson, idPersistencia);
             ultimoErrorMostrado = null;
+            return true;
         }
         catch (Exception ex)
         {
             MostrarErrorPersistencia("No se pudo guardar la partida. Comprueba la conexión y ejecuta database/01_crear_base.sql.", ex);
+            return false;
         }
     }
 
@@ -92,6 +98,8 @@ public class Partida
             if (guardada == null) return null;
 
             Partida partida = DesdeEstadoJson(guardada.Value.EstadoJson);
+            if (!string.Equals(partida.Nombre, guardada.Value.Nombre, StringComparison.Ordinal))
+                throw new InvalidDataException("El nombre del cadete no coincide con el estado guardado.");
             partida.idPersistencia = guardada.Value.Id;
             ultimoErrorMostrado = null;
             return partida;
@@ -114,9 +122,15 @@ public class Partida
         EstadoPartidaJson estado = JsonSerializer.Deserialize<EstadoPartidaJson>(json,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
         if (estado == null || estado.Version != 1 || string.IsNullOrWhiteSpace(estado.Nombre) ||
-            estado.Nombre.Length > 14 || estado.Nivel < 1 || estado.XP < 0 || estado.Gemas < 0 ||
-            estado.Pociones < 0 || estado.Fragmentos == null || estado.Fragmentos.Length != 4 ||
-            estado.EnemigosDerrotados < 0 || estado.Caidas < 0 || estado.SegundosJugados < 0)
+            estado.Nombre.Length > 14 || estado.Nivel < 1 || estado.Nivel > NivelMaximo ||
+            estado.XP < 0 || estado.XP >= 40 + estado.Nivel * 35 ||
+            estado.Gemas < 0 || estado.Gemas > MaximoContadorGuardado ||
+            estado.Pociones < 0 || estado.Pociones > MaximoContadorGuardado ||
+            estado.Fragmentos == null || estado.Fragmentos.Length != 4 ||
+            estado.EnemigosDerrotados < 0 || estado.EnemigosDerrotados > MaximoContadorGuardado ||
+            estado.Caidas < 0 || estado.Caidas > MaximoContadorGuardado ||
+            !double.IsFinite(estado.SegundosJugados) || estado.SegundosJugados < 0 ||
+            estado.SegundosJugados > 1_000_000_000d)
             throw new InvalidDataException("La partida guardada contiene datos inválidos o incompatibles.");
 
         return new Partida
@@ -135,9 +149,12 @@ public class Partida
 
     private void ValidarEstado()
     {
-        if (string.IsNullOrWhiteSpace(Nombre) || Nombre.Trim().Length > 14 || Nivel < 1 || XP < 0 ||
-            Gemas < 0 || Pociones < 0 || Fragmentos == null || Fragmentos.Length != 4 ||
-            EnemigosDerrotados < 0 || Caidas < 0 || SegundosJugados < 0)
+        if (string.IsNullOrWhiteSpace(Nombre) || Nombre.Trim().Length > 14 || Nivel < 1 || Nivel > NivelMaximo ||
+            XP < 0 || XP >= 40 + Nivel * 35 || Gemas < 0 || Gemas > MaximoContadorGuardado ||
+            Pociones < 0 || Pociones > MaximoContadorGuardado || Fragmentos == null || Fragmentos.Length != 4 ||
+            EnemigosDerrotados < 0 || EnemigosDerrotados > MaximoContadorGuardado ||
+            Caidas < 0 || Caidas > MaximoContadorGuardado || !double.IsFinite(SegundosJugados) ||
+            SegundosJugados < 0 || SegundosJugados > 1_000_000_000d)
             throw new InvalidDataException("El estado de la partida contiene datos inválidos.");
         Nombre = Nombre.Trim();
     }

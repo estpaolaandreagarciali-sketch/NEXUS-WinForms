@@ -1202,12 +1202,10 @@ public class EscenaAventura : Escena
             case 0: estado = Estado.Jugando; break;
             case 1: verControles = !verControles; break;
             case 2:
-                partida.Guardar();
-                Juego.CambiarEscena(new EscenaMundos(Juego));
+                if (partida.Guardar()) Juego.CambiarEscena(new EscenaMundos(Juego));
                 break;
             case 3:
-                partida.Guardar();
-                Juego.CambiarEscena(new EscenaMenu(Juego));
+                if (partida.Guardar()) Juego.CambiarEscena(new EscenaMenu(Juego));
                 break;
         }
     }

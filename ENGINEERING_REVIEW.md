@@ -17,18 +17,20 @@ Fragmentos del código actual de `src/NEXUS_v2`:
 **Ubicación:** [Partida.cs, método GanarXP](https://github.com/estpaolaandreagarciali-sketch/NEXUS-WinForms/blob/main/src/NEXUS_v2/Nucleo/Partida.cs).
 
 ```csharp
-XP += cantidad;
+if (cantidad <= 0 || Nivel >= NivelMaximo) return false;
+long experienciaAcumulada = (long)XP + cantidad;
 bool subio = false;
-while (XP >= XPNecesaria)
+while (Nivel < NivelMaximo && experienciaAcumulada >= XPNecesaria)
 {
-    XP -= XPNecesaria;
+    experienciaAcumulada -= XPNecesaria;
     Nivel++;
     subio = true;
 }
+XP = Nivel == NivelMaximo ? 0 : (int)experienciaAcumulada;
 return subio;
 ```
 
-Suma XP y sube los niveles correspondientes, incluso más de uno si se acumuló suficiente experiencia. El nivel mejora atributos del jugador.
+Rechaza XP no positiva y limita el nivel para evitar desbordamientos. Acumula XP con un entero de 64 bits y sube tantos niveles como corresponda. El nivel mejora atributos del jugador.
 
 ### 2. Arreglos y colecciones
 
@@ -95,7 +97,14 @@ WHEN NOT MATCHED THEN INSERT (PartidaId, NombreCadete, EstadoJson)
   VALUES (@PartidaId, @Nombre, @Estado);
 ```
 
-El repositorio usa Microsoft.Data.SqlClient y parámetros SQL: inserta una fila nueva o actualiza la misma fila por PartidaId. Partida.Guardar valida y serializa a JSON; Partida.Cargar recupera el guardado más reciente. Una falla de conexión muestra un error. **Mejora pendiente:** validar rangos de todos los atributos recuperados, además de la validación estructural existente.
+El repositorio usa Microsoft.Data.SqlClient y parámetros SQL: inserta una fila nueva o actualiza la misma fila por PartidaId. Partida.Guardar valida y serializa a JSON; Partida.Cargar recupera el guardado más reciente. Una falla de conexión muestra un error. La validación de estado ahora comprueba rangos, nivel y XP consistentes, contadores, longitud del arreglo y que el tiempo sea finito. También verifica que el nombre de la fila SQL coincida con el estado JSON. Guardar devuelve éxito/fallo; iniciar aventura y salir hacia el menú/mundos solo cambian de escena después de guardar correctamente.
+
+### Estabilización de esta versión
+
+- La lógica de XP evita valores negativos, desbordamiento y niveles fuera del límite definido.
+- Un guardado inválido o una conexión caída no se reportan como guardado correcto. El jugador recibe un error y permanece en la escena al intentar salir desde pausa o desde la selección de mundos.
+- La persistencia necesaria de `dbo.Partida` cubre Create y Read al iniciar/continuar, y Update al volver a guardar con el mismo `PartidaId`. Delete no aplica al flujo de producto: no existe una opción para borrar partidas y el progreso se conserva.
+- Compilación local de `src/NEXUS_v2/NEXUS_v2.csproj`: correcta. NuGet reportó que no pudo consultar el índice de auditoría de `api.nuget.org`; los paquetes se restauraron y la compilación terminó con 0 errores.
 
 ## Misión 02 — Database Assessment
 
@@ -107,7 +116,7 @@ La base NEXUS tiene una tabla de aplicación: dbo.Partida. NombreCadete almacena
 
 | Tabla | Create | Read | Update | Delete | Observación |
 |---|---|---|---|---|---|
-| dbo.Partida | Sí, observado | Sí, observado al continuar | Implementado con MERGE; falta probar que actualiza el mismo PartidaId | No aplica al flujo actual | No existe función de borrado; se conserva el progreso. |
+| dbo.Partida | Sí, observado | Sí, observado al continuar | Implementado con MERGE; verificar que actualiza el mismo PartidaId en la sesión de entrega | No aplica al flujo actual | No existe función de borrado; se conserva el progreso. |
 
 **Evidencias observadas en la sesión:** SSMS mostró dos filas con ISJSON(EstadoJson) = 1. La bitácora de NEXUS indicó “Partida de PAO recuperada desde SQL Server.” Esto confirma inserción, JSON válido y recuperación. El código implementa actualización, pero hay que comprobarla antes de marcarla como probada: guardar de nuevo y confirmar que PartidaId no cambia y ActualizadaUtc sí.
 
@@ -122,7 +131,7 @@ ORDER BY ActualizadaUtc DESC;
 
 ### Mejoras pendientes
 
-- Probar actualización de la misma fila y verificar PartidaId y ActualizadaUtc.
+- Para la evidencia final, probar actualización de la misma fila y verificar PartidaId y ActualizadaUtc.
 - Documentar una prueba reproducible de guardar, cerrar y continuar en instalación limpia.
 - Documentar respaldo y restauración de NEXUS.
 - LocalDB funciona en la computadora de desarrollo; el uso multi-equipo requiere SQL Server accesible por red y credenciales de privilegio mínimo.
@@ -145,9 +154,10 @@ La instalación requiere aprobación del docente/administrador, validación de l
 
 ## Evidencia y estado
 
-- Captura de SSMS en la conversación de trabajo: filas guardadas con EstadoJsonValido = 1.
-- Captura de NEXUS en la conversación: mensaje de recuperación desde SQL Server.
-- Create y Read observados; Update requiere prueba adicional.
+- [Captura de una partida de NEXUS v2 en ejecución](docs/evidencias/01-nexus-v2-partida.png).
+- [Captura limpia del menú de NEXUS v2](docs/evidencias/02-nexus-v2-menu.png); muestra el nombre de jugador y las opciones para iniciar o continuar.
+- Estas capturas demuestran la interfaz y la partida activa. Las capturas anteriores de SQL Server y recuperación corresponden a una sesión de la versión anterior; no se presentan como prueba de persistencia en NEXUS v2.
+- La prueba de persistencia de v2 sigue pendiente de evidencia pública: capturar el guardado en SSMS y la recuperación de esa misma partida. El código implementa Create/Read/Update; la actualización de la misma fila aún requiere comprobar `PartidaId` y `ActualizadaUtc`.
 - Código y script reproducibles en los enlaces de este documento.
 
 ## Fuentes técnicas

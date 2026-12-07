@@ -212,8 +212,7 @@ public class EscenaMundos : Escena
             case Keys.Enter:
             case Keys.Space: Viajar(seleccion); break;
             case Keys.Escape:
-                partida.Guardar();
-                Juego.CambiarEscena(new EscenaMenu(Juego));
+                if (partida.Guardar()) Juego.CambiarEscena(new EscenaMenu(Juego));
                 break;
         }
     }

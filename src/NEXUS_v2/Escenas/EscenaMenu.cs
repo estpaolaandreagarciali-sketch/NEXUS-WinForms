@@ -207,7 +207,11 @@ public class EscenaMenu : Escena
                 }
                 Juego.Partida = new Partida();
                 Juego.Partida.Nombre = nombre.Trim();
-                Juego.Partida.Guardar();
+                if (!Juego.Partida.Guardar())
+                {
+                    Juego.Partida = null;
+                    return;
+                }
                 Sonido.Reproducir(TipoSonido.Portal);
                 Juego.CambiarEscena(new EscenaMundos(Juego));
                 break;
